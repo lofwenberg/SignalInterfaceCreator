@@ -13,7 +13,7 @@ from datetime import datetime
 from math import ceil
 from pathlib import Path
 
-from signal_interface_helpers import CanSignal, IOSignal, InternalSignal
+from signal_interface_helpers import CanSignal, IOSignal, InternalSignal, MCUConfiguration
 from software_component import SoftwareComponent
 
 
@@ -31,7 +31,6 @@ class SignalInterface:
 
     def __init__(self, si_path: Path):
         """Initialize the interface from a directory and DBC file."""
-        self.ecu_name = ""
         self.signals = dict()
         self.si_path = si_path
         self.dbc_file = self.si_path / r"com/database.dbc"
@@ -63,6 +62,22 @@ class SignalInterface:
         self.ecu_name = next(iter(data.keys()))
         self.software_interface_dict = data[self.ecu_name]
 
+        # Get MCU Model
+        if "mcu_model" not in self.software_interface_dict:
+            raise ValueError(f"Expecting a 'mcu_model' object for {self.ecu_name}")
+
+        self.mcu_config = MCUConfiguration(self.software_interface_dict["mcu_model"])
+
+        # Get CAN-config
+        if "can_config" not in self.software_interface_dict:
+            raise ValueError(f"Expecting a 'can_config' object for {self.ecu_name}")
+
+        self.can_config = dict()
+        self._parse_can_config(self.software_interface_dict["can_config"])
+
+        self.mcu_config[self.can_config["tx"]] = "CANTX"
+        self.mcu_config[self.can_config["rx"]] = "CANRX"
+
         # Handle CAN-database
         self.can_database = dbcreader.Database(self.dbc_file)
 
@@ -84,11 +99,20 @@ class SignalInterface:
 
         io_signals = IOSignal.parse_signals(self.software_interface_dict["io_signals"])
 
-        # Handle duplicates
+        # Handle duplicates and use of pins
         for signal_name, signal in io_signals.items():
             if signal_name in self.signals:
                 raise ValueError(f"Duplicate entry for signal {signal_name}")
 
+            # Validate pin availability
+            if signal.connection not in self.mcu_config:
+                raise ValueError(f"Pin configuration {signal.connection} for signal {signal.name} not valid for MCU {self.mcu_config.mcu_name}")
+
+            # Validate pin not already used
+            if self.mcu_config[signal.connection] is not None:
+                raise ValueError(f"Duplicate use for pin {signal.connection}. Pin already used for {self.mcu_config[signal.connection].allocation}. Found while parsing {signal.name}")
+
+            self.mcu_config[signal.connection] = signal
             self.signals[signal_name] = signal
 
         # Handle internal signals
@@ -357,7 +381,27 @@ class SignalInterface:
         io_pin_functions_list = []
         io_pin_function_names_list = []
 
-        for signal in self.signals.values():
+        for pin in self.mcu_config.pins:
+            signal = self.mcu_config[pin]
+            if isinstance(signal, str):
+                if signal == "CANTX":
+                    io_configuration_list.append(f"\t// Configure CANTX to PIN {pin}")
+                    io_configuration_list.append(f"\tR{pin}PPS = 0x46; // CANTX")
+                    io_configuration_list.append(f"\tTRIS{pin} = 0; // Signal is output")
+                    io_configuration_list.append(f"\tANSEL{pin} = 0; // Signal is not analogue")
+                    io_configuration_list.append(f"\tINLVL{pin} = 0; // Pin uses TTL Level")
+                elif signal == "CANRX":
+                    io_configuration_list.append(f"\t// Configure CANRX to PIN {pin}")
+                    io_configuration_list.append(f"\tCANRXPPS = 0x{MCUConfiguration.pin2pps(pin):02X}; // CANRX")
+                    io_configuration_list.append(f"\tTRIS{pin} = 1; // Signal is input")
+                    io_configuration_list.append(f"\tANSEL{pin} = 0; // Signal is not analogue")
+                    io_configuration_list.append(f"\tINLVL{pin} = 0; // Pin uses TTL Level")
+                else:
+                    raise ValueError(f"Unknown signal type {signal} for pin {pin}")
+
+                # Blank row between signals
+                io_configuration_list.append("")
+
             if isinstance(signal, IOSignal):
                 io_variables_list.append(f"bool {signal.connection.upper()}_Status;")
 
@@ -614,6 +658,22 @@ class SignalInterface:
             swcs[swc_name] = swc
 
         return swcs
+
+    def _parse_can_config(self, can_config_dict: dict) -> None:
+        if "rx" not in can_config_dict:
+            raise ValueError(f"Expecting rx entry for can_config")
+
+        self.can_config["rx"] = can_config_dict["rx"]
+
+        if "tx" not in can_config_dict:
+            raise ValueError(f"Expecting tx entry for can_config")
+
+        self.can_config["tx"] = can_config_dict["tx"]
+
+        if "baudrate" not in can_config_dict:
+            raise ValueError(f"Expecting baudrate entry for can_config")
+
+        self.baudrate = can_config_dict["baudrate"]
 
     def get_can_signals(self):
         """Return the database CAN signals used by this interface."""

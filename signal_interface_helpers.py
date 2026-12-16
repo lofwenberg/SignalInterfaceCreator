@@ -128,3 +128,95 @@ class InternalSignal:
             signals[signal_name] = signal
 
         return signals
+
+class MCUConfiguration:
+    def __init__(self, mcu_name: str):
+        self.mcu_name = mcu_name
+
+        self._pin_dict: dict[str, MCUConfiguration.SinglePin] = dict()
+        if mcu_name in ["PIC18F27Q84", "PIC18F47Q84", "PIC18F57Q84"]:
+            self._pin_dict["A0"] = self.SinglePin("A0")
+            self._pin_dict["A1"] = self.SinglePin("A1")
+            self._pin_dict["A2"] = self.SinglePin("A2")
+            self._pin_dict["A3"] = self.SinglePin("A3")
+            self._pin_dict["A4"] = self.SinglePin("A4")
+            self._pin_dict["A5"] = self.SinglePin("A5")
+            self._pin_dict["A6"] = self.SinglePin("A6")
+            self._pin_dict["A7"] = self.SinglePin("A7")
+
+            self._pin_dict["B0"] = self.SinglePin("B0")
+            self._pin_dict["B1"] = self.SinglePin("B1")
+            self._pin_dict["B2"] = self.SinglePin("B2")
+            self._pin_dict["B3"] = self.SinglePin("B3")
+            self._pin_dict["B4"] = self.SinglePin("B4")
+            self._pin_dict["B5"] = self.SinglePin("B5")
+            self._pin_dict["B6"] = self.SinglePin("B6")
+            self._pin_dict["B7"] = self.SinglePin("B7")
+
+            self._pin_dict["C0"] = self.SinglePin("C0")
+            self._pin_dict["C1"] = self.SinglePin("C1")
+            self._pin_dict["C2"] = self.SinglePin("C2")
+            self._pin_dict["C3"] = self.SinglePin("C3")
+            self._pin_dict["C4"] = self.SinglePin("C4")
+            self._pin_dict["C5"] = self.SinglePin("C5")
+            self._pin_dict["C6"] = self.SinglePin("C6")
+            self._pin_dict["C7"] = self.SinglePin("C7")
+
+            # RE3 disabled as it is MCLR. Uncomment if pin needs to be used as input
+            # self._pin_dict["RE3"] = self.SinglePin("RE3")
+
+            if mcu_name in ["PIC18F47Q84", "PIC18F57Q84"]:
+                self._pin_dict["D0"] = self.SinglePin("D0")
+                self._pin_dict["D1"] = self.SinglePin("D1")
+                self._pin_dict["D2"] = self.SinglePin("D2")
+                self._pin_dict["D3"] = self.SinglePin("D3")
+                self._pin_dict["D4"] = self.SinglePin("D4")
+                self._pin_dict["D5"] = self.SinglePin("D5")
+                self._pin_dict["D6"] = self.SinglePin("D6")
+                self._pin_dict["D7"] = self.SinglePin("D7")
+
+                self._pin_dict["E0"] = self.SinglePin("E0")
+                self._pin_dict["E1"] = self.SinglePin("E1")
+                self._pin_dict["E2"] = self.SinglePin("E2")
+
+            if mcu_name == "PIC18F47Q84":
+                self._pin_dict["F0"] = self.SinglePin("F0")
+                self._pin_dict["F1"] = self.SinglePin("F1")
+                self._pin_dict["F2"] = self.SinglePin("F2")
+                self._pin_dict["F3"] = self.SinglePin("F3")
+                self._pin_dict["F4"] = self.SinglePin("F4")
+                self._pin_dict["F5"] = self.SinglePin("F5")
+                self._pin_dict["F6"] = self.SinglePin("F6")
+                self._pin_dict["F7"] = self.SinglePin("F7")
+
+        else:
+            raise ValueError(f"ECU model {mcu_name} not supported!")
+
+    def __getitem__(self, item: str) -> IOSignal | str:
+        return self._pin_dict[item].allocation
+
+    def __setitem__(self, item: str, value: IOSignal | str):
+        if not item in self._pin_dict:
+            raise ValueError(f"MCU model {self.mcu_name} does not support pin {item}!")
+
+        self._pin_dict[item].allocation = value
+
+    def __contains__(self, item):
+        return item in self._pin_dict
+
+    @property
+    def pins(self):
+        return self._pin_dict
+
+    @staticmethod
+    def pin2pps(pin_name: str):
+        # Convert A -> 0, B -> 1 etc.
+        port = ord(pin_name[0]) - 65 # ord("A") == 65
+        pin = int(pin_name[1])
+        return port << 3 | pin
+
+
+    class SinglePin:
+        def __init__(self, pin_name: str):
+            self.pin_name = pin_name
+            self.allocation = None
