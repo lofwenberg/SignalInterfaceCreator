@@ -170,7 +170,7 @@ class SignalInterface:
             file_text = file_text.substitute(CREATION_DATE=datetime.now().strftime("%Y-%m-%d %H:%M:%S"), CAN_TX_ENABLED=can_tx_enable)
 
             # Using flag "w" makes sure file is overwritten each time
-            with open(f"{self.si_path}/{file}", "w") as f:
+            with open(f"{self.si_path}/{file.rstrip("_template")}", "w") as f:
                 f.write(file_text)
 
     def _generate_can_handler(self):
