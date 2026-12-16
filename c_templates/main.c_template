@@ -11,6 +11,8 @@
 #include "internalSignalHandler.h"
 #include "periodicals.h"
 
+#pragma JTAGEN = OFF
+
 void initBoard(void);
 
 int main(void) 

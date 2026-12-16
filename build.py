@@ -11,7 +11,7 @@ def generate(args: argparse.Namespace):
         if not Path.is_dir(args.path):
             raise ValueError("path must be a directory")
         else:
-            path = args.path
+            path = Path(args.path)
     else:
         # If path is not specified, assume script is placed in tools directory of repo
         path = Path(__file__).resolve().parent.parent
